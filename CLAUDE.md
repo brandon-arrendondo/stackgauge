@@ -51,6 +51,7 @@ Scans the full function body for prologue instructions:
 - `PUSH {rlist}` (`0xB4xx`) — popcount(rlist) × 4 bytes
 - `PUSH {rlist, LR}` (`0xB5xx`) — (popcount(rlist) + 1) × 4 bytes
 - `SUB SP, SP, #imm7×4` (`0xB080–0xB0FF`) — imm7 × 4 bytes
+- `SUBW SP, SP, #imm12` reserves imm12 bytes.
 
 **Why not `.debug_frame` / DWARF CFA?**  LLVM sets the CFA base to `r7`
 (frame pointer) on Cortex-M, so SUB SP allocations after `ADD r7, sp, #0`
