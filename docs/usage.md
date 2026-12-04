@@ -42,6 +42,7 @@ thresholds appropriate to the firmware only after reviewing input coverage.
 
 `--elf` accepts ARM Thumb-2 and Xtensa LX ELF files. Other architectures
 stop analysis with exit 2 before a report is emitted.
+Thumb-2 frame sizes include stack space reserved by `SUBW sp, sp, #imm12`.
 
 ELF debug sections may use zlib compression. Stackgauge limits the combined
 output of compressed DWARF sections to 64 MiB, plus one temporary sentinel

@@ -162,6 +162,8 @@ repos:
 .SH ELF ARCHITECTURES
 The --elf input must target ARM Thumb-2 or Xtensa LX. Unsupported ELF
 architectures cause exit status 2 before a report is emitted.
+Thumb-2 frame sizes include stack space reserved by
+.BR "SUBW sp, sp, #imm12" .
 .SH COMPRESSED ELF DEBUG DATA
 Zlib-compressed DWARF sections are supported. Their combined decompressed
 size is limited to 64 MiB, plus one temporary sentinel byte for validation.

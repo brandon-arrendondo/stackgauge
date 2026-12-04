@@ -260,8 +260,7 @@ fn parse_xtensa_entry_frame_size(bytes: &[u8]) -> u64 {
 /// Sums bytes consumed by:
 /// - PUSH {rlist} / PUSH {rlist, LR}: T1 encodings 0xB4xx / 0xB5xx
 /// - SUB SP, SP, #imm7×4: T1 encoding 0xB080–0xB0FF
-///
-/// 32-bit Thumb-2 words (first halfword bits [15:11] ≥ 0x1D) are skipped.
+/// - SUBW SP, SP, #imm12: 32-bit encoding with an unscaled byte count
 fn parse_thumb2_frame_size(bytes: &[u8]) -> u64 {
     let mut total: u64 = 0;
     let mut i = 0;
@@ -271,6 +270,15 @@ fn parse_thumb2_frame_size(bytes: &[u8]) -> u64 {
 
         // 32-bit instruction: first halfword bits [15:11] = 11101 / 11110 / 11111
         if (hw >> 11) >= 0x1D {
+            if i + 3 >= bytes.len() {
+                break;
+            }
+            let second = u16::from_le_bytes([bytes[i + 2], bytes[i + 3]]);
+            // SUBW sp, sp, #imm12: 11110 i 1010101101 | 0 imm3 1101 imm8
+            if hw & 0xFBFF == 0xF2AD && second & 0x8F00 == 0x0D00 {
+                let imm12 = ((hw & 0x0400) << 1) | ((second & 0x7000) >> 4) | (second & 0x00FF);
+                total += u64::from(imm12);
+            }
             i += 4;
             continue;
         }
@@ -338,6 +346,40 @@ mod tests {
             0xF0, 0xB0, // SUB SP, #448
         ];
         assert_eq!(parse_thumb2_frame_size(&bytes), 456);
+    }
+
+    #[test]
+    fn test_thumb2_subw_sp_frame() {
+        // Prologue from an optimized Rust function with a 1,024-byte local.
+        let bytes = [
+            0x80, 0xB5, // push {r7, lr}
+            0x6F, 0x46, // mov r7, sp
+            0xAD, 0xF2, 0x04, 0x4D, // subw sp, sp, #0x404
+        ];
+        assert_eq!(parse_thumb2_frame_size(&bytes), 1036);
+    }
+
+    #[test]
+    fn test_thumb2_subw_high_immediate_bit() {
+        // subw sp, sp, #0xabc
+        assert_eq!(parse_thumb2_frame_size(&[0xAD, 0xF6, 0xBC, 0x2D]), 0xABC);
+    }
+
+    #[test]
+    fn test_thumb2_subw_near_matches() {
+        let bytes = [
+            0xAD, 0xF2, 0x04, 0x47, // subw r7, sp, #0x404
+            0x0D, 0xF2, 0x04, 0x4D, // addw sp, sp, #0x404
+            0xAD, 0xF2, 0x04, 0x8D, // bge.w with the same first halfword as subw
+        ];
+        assert_eq!(parse_thumb2_frame_size(&bytes), 0);
+    }
+
+    #[test]
+    fn test_thumb2_subw_truncated() {
+        let bytes = [0x80, 0xB5, 0xAD, 0xF2, 0x04]; // push, then a partial subw
+        assert_eq!(parse_thumb2_frame_size(&bytes[..4]), 8);
+        assert_eq!(parse_thumb2_frame_size(&bytes), 8);
     }
 
     #[test]
